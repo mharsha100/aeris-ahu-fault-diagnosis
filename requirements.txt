@@ -13,3 +13,6 @@ catboost==1.2.10
 
 shap==0.51.0
 adversarial-robustness-toolbox==1.20.1
+psycopg[binary]==3.2.10
+psycopg-pool==3.2.6
+python-dotenv==1.2.1

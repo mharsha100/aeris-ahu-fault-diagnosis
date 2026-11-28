@@ -16,6 +16,6 @@ COPY experiments/adaptive_lifecycle_20261117/ /app/experiments/adaptive_lifecycl
 COPY deployment /app/deployment
 RUN mkdir -p /state && useradd --uid 10001 --create-home aeris && chown aeris:aeris /state
 USER aeris
-EXPOSE 8501 8001
-HEALTHCHECK --interval=10s --timeout=5s --start-period=90s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/readyz',timeout=4)"
+EXPOSE 8001
+HEALTHCHECK --interval=10s --timeout=5s --start-period=90s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/healthz',timeout=4)"
 CMD ["python","deployment/serve.py"]

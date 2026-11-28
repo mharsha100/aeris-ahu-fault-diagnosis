@@ -1,3 +1,13 @@
+# November 28 authenticated live workspace
+
+The new workspace implements occupant, technician and admin access, fresh manual
+sensor input, real V0/V1/V2 inference comparisons and Supabase-backed persistence.
+Read [setup, permissions and verification](docs/ROLE_WORKSPACE_20261128.md).
+See the [final presentation one-pager](docs/AERIS_Final_Presentation_One_Pager.pdf).
+Hosted Supabase activation is pending project creation and credential setup;
+the application does not enable sign-in until those settings are configured.
+The dated releases below preserve historical context.
+
 # Current AERIS learning lifecycle release
 
 Current image: `aeris-local:20261117c2`. V0 means source-trained, V1 means confident

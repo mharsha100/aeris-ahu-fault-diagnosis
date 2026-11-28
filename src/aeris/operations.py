@@ -1,6 +1,6 @@
 """Durable prediction/feedback ledger. IDs and notes never become metric labels."""
 from pathlib import Path
-import sqlite3, json, uuid, time, hashlib
+import sqlite3, json, uuid, time, hashlib, os
 from datetime import datetime, timezone
 from contextlib import contextmanager
 import numpy as np
@@ -10,6 +10,10 @@ def utc(): return datetime.now(timezone.utc).isoformat()
 class Ledger:
     def __init__(self,path):
         self.path=Path(path); self.path.parent.mkdir(parents=True,exist_ok=True)
+        self.pool = None
+        if os.environ.get('AERIS_DATABASE_URL'):
+            from .database import make_pool
+            self.pool = make_pool(os.environ['AERIS_DATABASE_URL'])
         with self.db() as c:
             c.executescript('''PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS predictions(id TEXT PRIMARY KEY, request_key TEXT UNIQUE NOT NULL, input_hash TEXT NOT NULL, created TEXT NOT NULL, cohort TEXT NOT NULL, setting TEXT NOT NULL, bundle TEXT NOT NULL, model_version TEXT NOT NULL, stage TEXT NOT NULL, result TEXT NOT NULL, raw TEXT, seconds REAL NOT NULL);
@@ -18,6 +22,13 @@ class Ledger:
             ''')
     @contextmanager
     def db(self):
+        if self.pool is not None:
+            from .database import PostgresConnection
+            with self.pool.connection() as connection:
+                with connection.transaction():
+                    connection.execute('SET LOCAL search_path TO aeris_private, public')
+                    yield PostgresConnection(connection)
+            return
         c=sqlite3.connect(self.path,timeout=30); c.row_factory=sqlite3.Row; c.execute('PRAGMA foreign_keys=ON')
         try:
             yield c; c.commit()

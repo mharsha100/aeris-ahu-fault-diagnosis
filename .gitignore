@@ -16,6 +16,8 @@ env/
 !.env.example
 *.pem
 *.key
+deployment/secrets/
+supabase/.temp/
 *.json.key
 .vscode/
 

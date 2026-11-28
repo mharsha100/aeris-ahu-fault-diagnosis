@@ -9,5 +9,7 @@ dist
 **/*.joblib
 **/*.npz
 .env*
+.venv
+deployment/secrets
 experiments/model_exploration
 **/*.cbm

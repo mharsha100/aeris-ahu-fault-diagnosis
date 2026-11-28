@@ -10,10 +10,13 @@ from .operations import Ledger,grouped_explanation
 from .learning import Learning
 from .modeling import load_hybrid,sha256_file
 from .workflow import diagnose,canonical_window,SETTINGS
+from .auth import SupabaseAuth, AccessError, require_role
+from .workspace import Workspace, FEATURES
 
 class Service:
     def __init__(self,root):
         self.root=Path(root); self.ledger=Ledger(os.environ.get('AERIS_DB',str(self.root/'data/operator_feedback/ledger.sqlite3'))); self.lock=threading.RLock(); self.model=None; self.error=None; self.identity=None; self.name=None; self.packs={}; self.learning=Learning(self.root,self.ledger); torch.set_num_threads(2)
+        self.data=Path(os.environ.get('AERIS_DATA_DIR',str(self.root/'data')))
     def catalog(self):
         return {'models':[dict(version=a['stage'],bundle=a['bundle'],stage='Active '+cohort+' learning stage') for cohort,a in self.learning.status()['active'].items()], 'automatic_selection':True}
     def load(self,requested=None,cohort="genuine",historical=False):
@@ -57,7 +60,7 @@ class Service:
                     role=body.get('role','source_validation')
                     if role not in ['source_validation','target_test','target_adapt','target_feedback']:raise ValueError('Unsupported recording pool')
                     if role not in self.packs:
-                        w=self.root/'data/aeris_windows_v1'; p=dict(np.load(w/f'{role}.npz',allow_pickle=False)); meta=pd.read_csv(w/'window_metadata.csv.gz').set_index('window_id').loc[p['window_id']].reset_index(); self.packs[role]=(p,meta)
+                        w=self.data/'aeris_windows_v1'; p=dict(np.load(w/f'{role}.npz',allow_pickle=False)); meta=pd.read_csv(w/'window_metadata.csv.gz').set_index('window_id').loc[p['window_id']].reset_index(); self.packs[role]=(p,meta)
                     p,meta=self.packs[role]; i=body.get('index',0)
                     if type(i)!=int or not 0<=i<len(meta):raise ValueError('Invalid recording index')
                     row=meta.iloc[i]; raw=canonical_window(p,i,model.scaler); setting=row.season if role.startswith('source') else row.dataset; times=np.arange(15)*60+row.start_time_s
@@ -84,7 +87,7 @@ class Service:
     def window(self,role,index):
         if role not in ['source_validation','target_test','target_adapt','target_feedback']:raise ValueError('Unsupported recording pool')
         with self.lock:
-            model=self.load();w=self.root/'data/aeris_windows_v1'
+            model=self.load();w=self.data/'aeris_windows_v1'
             if role not in self.packs:
                 p=dict(np.load(w/f'{role}.npz',allow_pickle=False));meta=pd.read_csv(w/'window_metadata.csv.gz').set_index('window_id').loc[p['window_id']].reset_index();self.packs[role]=(p,meta)
             p,meta=self.packs[role]
@@ -134,32 +137,54 @@ def app_up():
     # Main interface assets are served by this same HTTP process. Browser behavior
     # is verified separately; the optional Streamlit workspace is not this UI.
     folder=Path(__file__).resolve().parents[2]/'frontend'
-    return all((folder/name).is_file() and (folder/name).stat().st_size>100 for name in ['index.html','app.js','style.css'])
-def start(root,host='127.0.0.1',port=8001):
-    service=Service(root)
+    return all((folder/name).is_file() and (folder/name).stat().st_size>100 for name in ['workspace.html','workspace.js','workspace.css'])
+def start(root,host='127.0.0.1',port=8001,*,service=None,auth=None):
+    service=service or Service(root)
+    auth=auth or SupabaseAuth()
+    workspace=Workspace(service)
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
         def trusted_host(self):
             return urlparse('http://'+self.headers.get('Host','')).hostname in {'127.0.0.1','localhost','::1','app'}
-        def reply(self,obj,status=200,content_type='application/json'):
-            payload=(json.dumps(obj,allow_nan=False) if content_type=='application/json' else obj).encode(); self.send_response(status); self.send_header('Content-Type',content_type); self.send_header('Content-Length',str(len(payload)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('X-Frame-Options','DENY');self.send_header('Referrer-Policy','same-origin'); self.end_headers(); self.wfile.write(payload)
+        def reply(self,obj,status=200,content_type='application/json',cookie=None):
+            payload=(json.dumps(obj,allow_nan=False) if content_type=='application/json' else obj).encode(); self.send_response(status); self.send_header('Content-Type',content_type); self.send_header('Content-Length',str(len(payload)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('X-Frame-Options','DENY');self.send_header('Referrer-Policy','same-origin')
+            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+            if cookie is not None:
+                secure='; Secure' if os.environ.get('AERIS_COOKIE_SECURE','false')=='true' else ''
+                self.send_header('Set-Cookie','aeris_session='+cookie+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+('28800' if cookie else '0')+secure)
+            self.end_headers(); self.wfile.write(payload)
         def do_GET(self):
             if not self.trusted_host():return self.reply({'error':'This local demonstration does not accept that host'},421)
             try:return self.route_get()
+            except AccessError as e:return self.reply({'error':str(e)},e.status)
             except (ValueError,KeyError,IndexError) as e:return self.reply({'error':str(e)},400)
-            except Exception as e:return self.reply({'error':'Service unavailable: '+str(e)},503)
+            except Exception:return self.reply({'error':'Service unavailable. Ask the administrator to check configuration.'},503)
         def route_get(self):
             route=urlparse(self.path);q=parse_qs(route.query)
-            static={'/':('index.html','text/html; charset=utf-8'),'/index.html':('index.html','text/html; charset=utf-8'),'/style.css':('style.css','text/css'),'/app.js':('app.js','application/javascript')}
+            static={'/':('workspace.html','text/html; charset=utf-8'),'/index.html':('workspace.html','text/html; charset=utf-8'),'/style.css':('workspace.css','text/css'),'/app.js':('workspace.js','application/javascript')}
             static['/contract.js']=('contract.js','application/javascript')
             if route.path in static:
                 filename,mime=static[route.path];return self.reply((service.root/'frontend'/filename).read_text(encoding='utf-8'),content_type=mime)
+            if route.path=='/healthz':return self.reply({'status':'up'})
+            if route.path=='/auth/config':return self.reply({'configured':auth.configured})
+            # Scraping has a separate narrow token; it grants no UI or API access.
+            if route.path=='/metrics':
+                import secrets
+                token=os.environ.get('AERIS_METRICS_TOKEN','')
+                if token and secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+token):
+                    return self.reply(service.ledger.metrics(service.ready(),app_up())+service.learning.metrics(),content_type='text/plain; version=0.0.4')
+            user=auth.authenticate(self.headers.get('Cookie'))
+            if route.path=='/auth/me':return self.reply(user)
+            if route.path=='/area':return self.reply(workspace.area(user,q.get('cohort',['test'])[0]))
+            require_role(user,'admin')
+            if route.path=='/admin/input-schema':return self.reply({'features':FEATURES,'minutes':15,'interval_seconds':60})
+            if route.path=='/admin/cases':return self.reply(workspace.cases(user,q.get('cohort',['test'])[0]))
+            if route.path=='/admin/benchmarks':return self.reply(workspace.benchmarks(user))
             if route.path=='/learning':return self.reply(service.learning.status())
             if route.path=='/catalog':return self.reply(service.catalog())
             if route.path=='/window':return self.reply(service.window(q.get('role',['source_validation'])[0],int(q.get('index',['0'])[0])))
             if route.path=='/evidence':return self.reply(service.evidence())
             if route.path=='/monitoring':return self.reply(service.monitoring())
-            if self.path=='/healthz':return self.reply({'exporter':'up'})
             if self.path=='/readyz':
                 ready=service.ready(); up=app_up(); return self.reply({'model_ready':ready,'app_up':up,'bundle':service.name,'error':service.error},200 if ready and up else 503)
             if self.path=='/metrics':return self.reply(service.ledger.metrics(service.ready(),app_up())+service.learning.metrics(),content_type='text/plain; version=0.0.4')
@@ -174,9 +199,18 @@ def start(root,host='127.0.0.1',port=8001):
                 if not 0<size<=100000:raise ValueError('Request must be 1..100000 bytes')
                 body=json.loads(self.rfile.read(size))
                 if not isinstance(body,dict):raise ValueError('Expected JSON object')
-                if self.path in ['/infer','/recorded']:return self.reply(service.infer(body,self.path=='/recorded'))
-                if self.path=='/feedback':return self.reply(service.learning.feedback(body['prediction_id'],body['feedback']))
+                if self.path=='/auth/login':
+                    sid,user=auth.login(body,self.client_address[0])
+                    return self.reply(user,cookie=sid)
+                if self.path=='/auth/logout':
+                    auth.logout(self.headers.get('Cookie'));return self.reply({'signed_out':True},cookie='')
+                user=auth.authenticate(self.headers.get('Cookie'))
+                if self.path=='/feedback':return self.reply(workspace.feedback(user,body))
+                require_role(user,'admin')
+                if self.path in ['/infer','/admin/infer']:return self.reply(workspace.infer(user,body))
+                if self.path=='/recorded':return self.reply(service.infer(body,True))
                 if self.path=='/explain':
+                    workspace.check_case(user,body.get('prediction_id'))
                     with service.ledger.db() as c:row=c.execute('SELECT * FROM predictions WHERE id=?',(body['prediction_id'],)).fetchone()
                     if not row or json.loads(row['raw']) is None:raise ValueError('No valid input for explanation')
                     with service.lock:
@@ -184,6 +218,7 @@ def start(root,host='127.0.0.1',port=8001):
                         if row['bundle']!=service.name:raise ValueError('Restore the prediction bundle before explaining it')
                         return self.reply(grouped_explanation(model,json.loads(row['raw'])))
                 self.reply({'error':'not found'},404)
+            except AccessError as e:self.reply({'error':str(e)},e.status)
             except (ValueError,TypeError,KeyError) as e:self.reply({'error':str(e)},400)
-            except Exception as e:self.reply({'error':str(e)},500)
+            except Exception:self.reply({'error':'The request could not be completed. Ask the administrator to check the service.'},500)
     server=ThreadingHTTPServer((host,port),Handler); threading.Thread(target=server.serve_forever,daemon=True).start();return server,service

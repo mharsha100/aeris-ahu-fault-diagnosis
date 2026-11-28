@@ -19,7 +19,8 @@ def fingerprint(raw):
 class Learning:
     def __init__(self, root, ledger):
         self.root, self.ledger = Path(root), ledger
-        self.home = ledger.path.parent/'adaptation'; self.home.mkdir(parents=True, exist_ok=True)
+        self.home = Path(os.environ.get('AERIS_ADAPTATION_DIR',str(ledger.path.parent/'adaptation'))); self.home.mkdir(parents=True, exist_ok=True)
+        self.data = Path(os.environ.get('AERIS_DATA_DIR',str(self.root/'data')))
         self.protected = None
         with ledger.db() as c:
             c.executescript('''
@@ -37,7 +38,7 @@ class Learning:
             ''')
 
     def source(self):
-        selection=self.root/'data/deployment_selection.json'
+        selection=self.data/'deployment_selection.json'
         return json.loads(selection.read_text(encoding='utf-8-sig'))['bundle'] if selection.exists() else os.environ.get('AERIS_BUNDLE','v1_attention')
 
     def active(self, cohort):
@@ -49,13 +50,14 @@ class Learning:
         if not isinstance(name,str) or Path(name).name!=name or '/' in name or '\\' in name: raise ValueError('Invalid model name')
         with self.ledger.db() as c:
             row=c.execute("SELECT 1 FROM learning_jobs WHERE bundle=? AND status='promoted'",(name,)).fetchone()
-        return self.home/'models'/name if row else self.root/'data/aeris_models'/name
+        adapted=self.home/'models'/name
+        return adapted if row and adapted.is_dir() else self.data/'aeris_models'/name
 
     def is_protected(self, raw, scaler):
         if self.protected is None:
             self.protected=set()
             for role in ['source_train','source_validation','source_calibration','source_test','target_test']:
-                with np.load(self.root/f'data/aeris_windows_v1/{role}.npz') as p:
+                with np.load(self.data/f'aeris_windows_v1/{role}.npz') as p:
                     for seq in p['X_seq']:
                         x=(seq.astype('float64')*np.asarray(scaler['scale'])+np.asarray(scaler['mean'])).astype('float32')
                         self.protected.add(fingerprint(x))
@@ -181,7 +183,7 @@ def train_candidate(learning,job):
     from .workflow import write_bundle
     torch.set_num_threads(2); torch.manual_seed(57); np.random.seed(57)
     parent=learning.bundle_path(job['parent']); m=load_hybrid(parent); m.forest.n_jobs=2
-    w=learning.root/'data/aeris_windows_v1'; parts={p:load_source_partition(w,'source_'+p,m.protocol) for p in ('train','validation','calibration')}
+    w=learning.data/'aeris_windows_v1'; parts={p:load_source_partition(w,'source_'+p,m.protocol) for p in ('train','validation','calibration')}
     tr,val,cal=(parts[p] for p in ('train','validation','calibration'))
     raw=np.array([json.loads(s['raw']) for s in job['samples']],dtype='float32'); seq,tab=model_inputs(raw,m.scaler,m.protocol)
     y=np.array([s['label'] for s in job['samples']],dtype='int64'); confidence=np.array([s['confidence'] for s in job['samples']],dtype='float32')
@@ -215,7 +217,7 @@ def train_candidate(learning,job):
         config['boosting']['hybrid_temperature']=1.
         config['boosting']['hybrid_temperature']=fit_temperature(candidate.predict(cal['X_seq'],cal['X_tab'])['probabilities'],cal['y'])
     after=metrics(val['y'],candidate.predict(val['X_seq'],val['X_tab'])['probabilities'])
-    source=load_hybrid(learning.root/'data/aeris_models'/learning.source());source.forest.n_jobs=2
+    source=load_hybrid(learning.data/'aeris_models'/learning.source());source.forest.n_jobs=2
     original=metrics(val['y'],source.predict(val['X_seq'],val['X_tab'])['probabilities'])
     g1,g0=source_guardrail(before,after),source_guardrail(original,after)
     guard=dict(passed=g1['passed'] and g0['passed'],parent=g1,v0=g0)

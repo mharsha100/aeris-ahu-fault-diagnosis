@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#123c38"><title>AERIS · Air handling intelligence</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<div id="login-screen" class="login-layout">
+  <section class="login-story"><a class="brand" href="/">a<span>AERIS<small>AIR HANDLING INTELLIGENCE</small></span></a><div><p class="eyebrow">A CLEARER VIEW OF YOUR AIR</p><h1>One space.<br>Shared awareness.</h1><p>Understand the condition of your air handling unit, with the right information for every person.</p><div class="air-lines" aria-hidden="true"><span></span><span></span><span></span></div></div><small>EGN 6216 · University of Florida</small></section>
+  <section class="login-panel"><div class="login-box"><p class="eyebrow">WELCOME TO AERIS</p><h2>Sign in to your space</h2><p class="muted">Use your assigned account. Your access follows your role automatically.</p>
+  <div class="role-preview"><span>Occupant<small>Area overview</small></span><span>Technician<small>Overview + reviews</small></span><span>Admin<small>Full workspace</small></span></div>
+  <form id="login-form"><label for="email">Email address</label><input id="email" type="email" autocomplete="username" required placeholder="you@example.com"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><button id="login-button" class="primary full" type="submit">Sign in →</button></form><p id="login-message" role="status" class="muted">Checking connection…</p><p class="fine">Account access is assigned by your administrator.</p></div></section>
+</div>
+<div id="workspace" hidden>
+  <aside class="sidebar"><a class="brand" href="/">a<span>AERIS<small>AIR HANDLING INTELLIGENCE</small></span></a><p class="eyebrow side-caption">YOUR WORKSPACE</p><nav id="navigation" aria-label="Workspace"></nav><div class="side-footer"><span class="status-dot"></span> Connected workspace<p id="account-label"></p><button id="signout" class="quiet">Sign out</button></div></aside>
+  <main><header><span id="area-label"></span><span id="role-badge" class="pill"></span></header><div id="message" role="status" aria-live="polite"></div><div id="content"></div><footer>AERIS · Research decision support · No equipment control</footer></main>
+</div>
+<script src="/contract.js" defer></script><script src="/app.js" defer></script></body></html>
