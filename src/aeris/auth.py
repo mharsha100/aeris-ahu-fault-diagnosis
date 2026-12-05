@@ -11,6 +11,8 @@ import urllib.error
 import urllib.request
 from http.cookies import SimpleCookie
 
+from .demo_network import local_demo_auth
+
 
 class AccessError(Exception):
     def __init__(self, message, status=403):
@@ -30,8 +32,10 @@ class SupabaseAuth:
 
     @property
     def configured(self):
-        return bool(self.url.startswith('https://') and self.key
-                    and os.environ.get('AERIS_DATABASE_URL'))
+        database_url = os.environ.get('AERIS_DATABASE_URL', '')
+        return bool(self.key and database_url and (
+            self.url.startswith('https://') or local_demo_auth(self.url, database_url)
+        ))
 
     def request(self, path, body=None, token=None):
         headers = {'apikey': self.key, 'Content-Type': 'application/json'}

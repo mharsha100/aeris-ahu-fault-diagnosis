@@ -1,0 +1,21 @@
+# Start with deployment/start_final_demo.py. All AERIS demo ports use loopback.
+services:
+  app:
+    image: aeris-local:20261128-final-demo
+    networks: [default, supabase-demo]
+    volumes:
+      - ./frontend/contract.js:/app/frontend/contract.js:ro
+      - ./frontend/workspace.js:/app/frontend/workspace.js:ro
+  learner:
+    image: aeris-local:20261128-final-demo
+    networks: [default, supabase-demo]
+  prometheus:
+    ports: ["127.0.0.1:9091:9090"]
+  grafana:
+    ports: ["127.0.0.1:3001:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: "${AERIS_GRAFANA_ADMIN_PASSWORD:?Start with deployment/start_final_demo.py}"
+networks:
+  supabase-demo:
+    external: true
+    name: supabase_network_aeris-final-demo

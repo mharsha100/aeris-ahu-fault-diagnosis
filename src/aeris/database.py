@@ -5,6 +5,8 @@ historical ledgers; the web sign-in cannot enable itself without Supabase config
 """
 import re
 
+from .demo_network import local_demo_database
+
 
 class Row(dict):
     def __getitem__(self, key):
@@ -38,6 +40,7 @@ class PostgresConnection:
 
 def make_pool(url):
     from psycopg_pool import ConnectionPool
+    sslmode = 'disable' if local_demo_database(url) else 'require'
     return ConnectionPool(url, min_size=1, max_size=4, timeout=15,
-        kwargs={'sslmode': 'require', 'connect_timeout': 10, 'prepare_threshold': None,
+        kwargs={'sslmode': sslmode, 'connect_timeout': 10, 'prepare_threshold': None,
                 'row_factory': row_factory}, open=True)

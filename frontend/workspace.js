@@ -53,7 +53,7 @@ function renderReview(record){
 function readingFields(){return fields.map(([label,unit,min,max],j)=>`<label>${label}<small>${unit}</small><input id="sensor-${j}" type="number" min="${min}" max="${max}" step="${[4,9].includes(j)?1:.01}" value="${[16,30,25,24,1,.6,.3,.4,0,1][j]}" required></label>`).join('');}
 async function livePage(ownEpoch){
   const schema=await api('/admin/input-schema');if(ownEpoch!==epoch||!user)return;features=schema.features;
-  $('content').innerHTML=title('LIVE DIAGNOSTIC WORKSPACE','Change the input.<br>See the prediction.','Enter a fresh sensor window. Every run uses the trained model and saves an auditable result.')+`<div class="toolbar">${cohortControl()}<label>AHU setting<select id="setting"><option>CoolingSeason</option><option>HeatingSeason</option><option>ShoulderSeason</option><option>SZVAV</option><option>SZCAV</option><option>Unknown</option></select></label><span class="spacer"></span><span class="pill">15 minutes · 10 channels</span></div>`+note()+`<article class="card"><div class="card-heading"><h2>Your sensor input</h2><span class="pill" id="input-kind"></span></div><div class="segmented" role="group" aria-label="Input method"><button data-mode="window">Edit a 15-minute window</button><button data-mode="capture">Capture current readings</button><button data-mode="csv">Paste CSV</button></div><div id="input-editor"></div><label class="check-label"><input id="context-verified" type="checkbox">Sensor mapping and AHU operating context have been independently checked (SZVAV / SZCAV only).</label><div class="input-footer"><span class="fine" id="input-help">All samples must be complete and one minute apart.</span><button id="predict" class="primary">Run prediction now →</button></div></article><div id="prediction-result"></div>`;
+  $('content').innerHTML=title('LIVE DIAGNOSTIC WORKSPACE','Change the input.<br>See the prediction.','Enter a fresh sensor window. Every run uses the trained model and saves an auditable result.')+`<div class="toolbar">${cohortControl()}<label>AHU setting<select id="setting"><option>CoolingSeason</option><option>HeatingSeason</option><option>ShoulderSeason</option><option>SZVAV</option><option>SZCAV</option><option>Unknown</option></select></label><span class="spacer"></span><span class="pill">15 minutes · 10 channels</span></div>`+note()+`<article class="card"><div class="card-heading"><h2>Your sensor input</h2><span class="pill" id="input-kind"></span></div><div class="segmented" role="group" aria-label="Input method"><button data-mode="window">Edit a 15-minute window</button><button data-mode="capture">Capture current readings</button><button data-mode="csv">Upload or paste CSV</button></div><div id="input-editor"></div><label class="check-label"><input id="context-verified" type="checkbox">Sensor mapping and AHU operating context have been independently checked (SZVAV / SZCAV only).</label><div class="input-footer"><span class="fine" id="input-help">All samples must be complete and one minute apart.</span><button id="predict" class="primary">Run prediction now →</button></div><div id="prediction-status" role="status" aria-live="polite"></div></article><div id="prediction-result"></div>`;
   bindCohort();document.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{stopCapture();mode=button.dataset.mode;renderEditor();});renderEditor();$('predict').onclick=runPrediction;
   if(selected)renderPrediction(selected);
 }
@@ -68,11 +68,36 @@ function renderEditor(){
     $('input-editor').innerHTML=`<p class="muted">Enter the current readings from your instruments. Capture one sample per minute, or start automatic capture of the values in these fields. No sensor hardware is connected to this form.</p><div class="sensor-fields">${readingFields()}</div><div class="toolbar"><button id="capture-now" class="secondary">Capture this minute</button><button id="capture-auto" class="quiet">Start one-minute capture</button></div><p><strong class="live-count" id="capture-count">0 / 15</strong><span class="fine" id="capture-status">Waiting for readings</span></p>`;
     $('capture-now').onclick=()=>capture();$('capture-auto').onclick=()=>{if(captureTimer){stopCapture();$('capture-auto').textContent='Start one-minute capture';return;}capture();captureTimer=setInterval(capture,1000);$('capture-auto').textContent='Stop capture';};
   }else{
-    $('input-editor').innerHTML=`<p class="fine">Use this exact header followed by fifteen complete rows. Temperatures are °C and commands are fractions from 0 to 1.</p><pre>${esc(['time_s',...features].join(','))}</pre><label for="csv-input">Sensor CSV</label><textarea id="csv-input" rows="10" spellcheck="false"></textarea>`;
+    $('input-editor').innerHTML=`<p class="fine">Use this exact header followed by fifteen complete rows. Temperatures are °C and commands are fractions from 0 to 1.</p><pre>${esc(['time_s',...features].join(','))}</pre><label for="csv-file">Upload a CSV file</label><input id="csv-file" type="file" accept=".csv,text/csv"><p id="csv-file-status" class="fine" role="status"></p><label for="csv-input">Or paste CSV text</label><textarea id="csv-input" rows="8" spellcheck="false"></textarea>`;
+    const picker=$('csv-file'),editor=$('csv-input'),status=$('csv-file-status');
+    picker.onchange=async()=>{
+      const file=picker.files[0];if(!file)return;
+      const isCurrent=()=>$('csv-file')===picker&&picker.files[0]===file;
+      pendingRequest=null;editor.value='';$('prediction-result').replaceChildren();
+      status.textContent='Reading '+file.name+'…';predictionMessage('');picker.dataset.loading='true';
+      try{
+        if(file.size>1024*1024)throw Error('Choose a sensor CSV under 1 MB.');
+        const contents=await file.text();
+        if(!isCurrent())return;
+        editor.value=contents;
+        parseCanonicalCSV(contents,features);
+        status.textContent=file.name+' loaded. Click Run prediction now.';
+      }catch(error){
+        if(isCurrent()){
+          status.textContent=file.name+' could not be loaded as a 15-row window.';
+          predictionMessage(error.message,true);
+        }
+      }finally{if(isCurrent()){picker.dataset.loading='false';picker.value='';}}
+    };
+    editor.oninput=()=>{status.textContent='';pendingRequest=null;predictionMessage('');$('prediction-result').replaceChildren();};
   }
   updateKind();
 }
-function updateKind(){if($('input-kind'))$('input-kind').textContent=kind==='simulated_window'?'SIMULATED INPUT':kind==='live_samples'?'CURRENT READINGS':'MANUAL INPUT';}
+function predictionMessage(text,error=false){
+  const target=$('prediction-status');if(!target)return;
+  target.innerHTML=text?`<div class="alert ${error?'error':''}">${esc(text)}</div>`:'';
+}
+function updateKind(){if($('input-kind'))$('input-kind').textContent=mode==='csv'?'CSV INPUT':kind==='simulated_window'?'SIMULATED INPUT':kind==='live_samples'?'CURRENT READINGS':'MANUAL INPUT';}
 function readSensors(){return fields.map(([label,,min,max],j)=>{const input=$('sensor-'+j);if(!input.value.trim()||!input.checkValidity())throw Error('Check '+label.toLowerCase()+'.');const value=Number(input.value);if(!Number.isFinite(value)||value<min||value>max)throw Error('Invalid '+label.toLowerCase()+'.');return value;});}
 function capture(){try{const t=Math.floor(Date.now()/60000)*60;if(times.at(-1)===t)return;const values=readSensors();if(times.length&&t-times.at(-1)!==60){raw=[];times=[];message('A minute was missed. Capture restarted so the window stays consecutive.',true);}raw.push(values);times.push(t);if(raw.length>15){raw.shift();times.shift();}pendingRequest=null;$('capture-count').textContent=raw.length+' / 15';$('capture-status').textContent='Last captured '+new Date(t*1000).toLocaleTimeString();}catch(error){stopCapture();message(error.message,true);}}
 function renderGrid(){
@@ -81,18 +106,27 @@ function renderGrid(){
   $('window-grid').querySelectorAll('input').forEach(input=>input.oninput=()=>{raw[Number(input.dataset.row)][Number(input.dataset.col)]=input.value===''?'':Number(input.value);pendingRequest=null;renderChart();});updateKind();renderChart();
 }
 function renderChart(){if(!$('input-chart'))return;if(raw.some(row=>row.some(v=>v===''||!Number.isFinite(v)))){$('input-chart').innerHTML='';return;}const values=raw.flatMap(row=>row.slice(0,4));const lo=Math.min(...values)-2,hi=Math.max(...values)+2;const classes=['supply','outdoor','mixed','return'];$('input-chart').innerHTML=`<svg class="chart" viewBox="0 0 700 170" role="img" aria-label="Temperatures across the entered fifteen-minute window"><line class="chart-grid" x1="15" y1="150" x2="685" y2="150"/>${classes.map((name,j)=>`<polyline class="${name}" points="${raw.map((r,i)=>`${15+i*670/14},${150-(r[j]-lo)/(hi-lo)*130}`).join(' ')}"/>`).join('')}</svg><div class="legend"><span>Supply</span><span>Outdoor</span><span>Mixed</span><span>Return</span></div>`;}
-function validateWindow(){if(raw.length!==15||raw.some(row=>row.length!==10||row.some(v=>v===''||!Number.isFinite(v))))throw Error('Complete all fifteen rows before running a prediction.');raw.forEach(row=>row.forEach((v,j)=>{if(v<fields[j][2]||v>fields[j][3])throw Error('Sensor values exceed allowed bounds.');}));if(raw.some(row=>row[4]!==1||row[9]!==1))throw Error('This model supports occupied operation with the supply fan on.');}
+function validateWindow(){
+  if(raw.length!==15||raw.some(row=>row.length!==10||row.some(v=>v===''||!Number.isFinite(v))))throw Error('Complete all fifteen rows before running a prediction.');
+  raw.forEach((row,i)=>row.forEach((value,j)=>{
+    const [label,,min,max]=fields[j];
+    // Match the server's tolerance for roundoff in normalized control commands.
+    const tolerance=j>=5&&j<=8?1e-6:0;
+    if(value<min-tolerance||value>max+tolerance)throw Error(`Row ${i+1}: ${label} must be between ${min} and ${max}.`);
+  }));
+  if(raw.some(row=>row[4]!==1||row[9]!==1))throw Error('This model supports occupied operation with the supply fan on.');
+}
 function downloadInput(){try{validateWindow();const content=[['time_s',...features].join(','),...raw.map((r,i)=>[times[i],...r].join(','))].join('\n');const url=URL.createObjectURL(new Blob([content],{type:'text/csv'}));const a=document.createElement('a');a.href=url;a.download='aeris-'+kind+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(error){message(error.message,true);}}
 async function runPrediction(){
   const button=$('predict'),ownEpoch=epoch;try{
-    if(mode==='csv'){const parsed=parseCanonicalCSV($('csv-input').value,features);raw=parsed.raw;times=parsed.timestamps;kind='manual_window';}
-    validateWindow();stopCapture();const payload={raw,timestamps:times,cohort,setting:$('setting').value,input_kind:kind,context_verified:$('context-verified').checked};const signature=JSON.stringify(payload);
+    if(mode==='csv'){if($('csv-file').dataset.loading==='true')throw Error('Wait for the CSV file to finish loading.');const parsed=parseCanonicalCSV($('csv-input').value,features);raw=parsed.raw;times=parsed.timestamps;kind='manual_window';}
+    validateWindow();stopCapture();$('prediction-result').replaceChildren();const payload={raw,timestamps:times,cohort,setting:$('setting').value,input_kind:kind,context_verified:$('context-verified').checked};const signature=JSON.stringify(payload);
     if(!pendingRequest||pendingRequest.signature!==signature)pendingRequest={signature,id:crypto.randomUUID()};
-    button.disabled=true;button.textContent='Running trained models…';message('Analyzing this input and saving the comparison…');
-    const result=await api('/admin/infer',{...payload,request_id:pendingRequest.id});if(ownEpoch!==epoch||!user)return;selected=result;renderPrediction(result);message(result.record.result.status==='error'?'The model is unavailable. No prediction was invented. Check System details.':'Assessment saved. The area overview and technician review queue are updated.',result.record.result.status==='error');
+    button.disabled=true;button.textContent='Running trained models…';predictionMessage('Analyzing this input and saving the comparison…');
+    const result=await api('/admin/infer',{...payload,request_id:pendingRequest.id});if(ownEpoch!==epoch||!user)return;selected=result;renderPrediction(result);predictionMessage(result.record.result.status==='error'?'The model is unavailable. No prediction was invented. Check System details.':'Assessment saved. The area overview and technician review queue are updated.',result.record.result.status==='error');
     // A completed click is a new run next time; failed transport retries keep ID.
     pendingRequest=null;
-  }catch(error){message(error.message,true);}finally{button.disabled=false;button.textContent='Run prediction now →';}
+  }catch(error){predictionMessage(error.message,true);}finally{button.disabled=false;button.textContent='Run prediction now →';}
 }
 function comparisonTable(rows){return table(['Stage','Prediction','Confidence','Decision','Inference + load','Reference match'],rows.map(r=>[r.stage.toUpperCase(),r.available?(names[r.result.class_name]||r.result.class_name):(r.reason||'Unavailable'),r.available?pct(r.result.confidence):'—',r.available?r.result.status.replaceAll('_',' '):'Unavailable',r.seconds==null?'—':(1000*r.seconds).toFixed(1)+' ms',r.match==null?'No confirmed label':r.match?'Correct':'Incorrect']));}
 function renderPrediction(data){const r=data.record,result=r.result;$('prediction-result').innerHTML=`<article class="card"><div class="card-heading"><h2>${esc(names[result.class_name]||'No valid prediction')}</h2><span class="pill">${esc(result.status.replaceAll('_',' '))}</span></div><div class="stats"><div class="stat"><small>Active learning stage</small><strong>${esc(r.model_version.toUpperCase())}</strong></div><div class="stat"><small>Model confidence</small><strong>${pct(result.confidence)}</strong></div><div class="stat"><small>Assessment saved</small><strong>${esc(new Date(r.created).toLocaleTimeString())}</strong></div></div><p class="fine">Confidence is the model’s estimate, not measured accuracy. The same input is evaluated below by each available promoted stage.</p>${comparisonTable(data.comparisons)}<details><summary>Prediction and review details</summary><pre>${esc(JSON.stringify(r,null,2))}</pre></details><button id="explain-case" class="quiet full" ${result.class_id==null?'disabled':''}>Explain this prediction</button><div id="explanation"></div></article>`;$('explain-case').onclick=async()=>{const ownEpoch=epoch;try{const explanation=await api('/explain',{prediction_id:r.prediction_id});if(ownEpoch===epoch)$('explanation').innerHTML=table(['Sensor group','Contribution'],explanation.values.map(v=>[v.group,(100*v.shapley_value).toFixed(2)+' percentage points']))+`<p class="fine">${esc(explanation.limitation)}</p>`;}catch(error){message(error.message,true);}};}

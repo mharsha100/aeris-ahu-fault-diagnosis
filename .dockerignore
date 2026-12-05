@@ -13,3 +13,12 @@ dist
 deployment/secrets
 experiments/model_exploration
 **/*.cbm
+
+artifacts
+documentation
+videos
+*.env
+**/credentials.json
+**/Demo_Logins.txt
+**/metrics_token
+**/*.sqlite*
