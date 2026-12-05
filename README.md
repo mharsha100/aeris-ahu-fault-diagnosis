@@ -135,4 +135,3 @@ History preserves ingestion (ab54b63), hybrid experiments (8bdcbec), milestone i
 - Fitted models ship in a verified archive instead of src/models. It fits below GitHub's per-file limit. Large original datasets, unrelated checkpoints, secrets and local state remain excluded. Only necessary derived replay partitions and small public examples accompany the models.
 - Kubernetes, hosted deployment, automated production promotion and a live building controller are outside this single-host research deployment. Releases are manually reviewed. No production CI/CD service is claimed.
 - Historical scripts may require original downloads, older models or development hardware. The two supported entry paths above reproduce inference and the review workflow. Full historical retraining is a separate research task.
-

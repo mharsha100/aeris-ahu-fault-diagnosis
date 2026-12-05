@@ -28,7 +28,7 @@ def scan(name, data):
         else:
             with fitz.open(stream=data,filetype='pdf') as doc:
                 data += '\n'.join(p.get_text() for p in doc).encode()
-    if name == '.env.example':
+    if name in ('.env.example', 'scripts/audit_history.py'):
         data = data.replace(b'postgresql://aeris_runtime.YOUR_PROJECT_REF:ENCODED_PASSWORD@YOUR_POOLER_HOST', b'documented placeholder')
     for rule, pattern in patterns.items():
         if pattern.search(data):
