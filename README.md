@@ -1,185 +1,138 @@
-# November 28 authenticated live workspace
+# AERIS | Air-handling unit fault diagnosis and technician review
 
-The new workspace implements occupant, technician and admin access, fresh manual
-sensor input, real V0/V1/V2 inference comparisons and Supabase-backed persistence.
-Read [setup, permissions and verification](docs/ROLE_WORKSPACE_20261128.md).
-See the [final presentation one-pager](docs/AERIS_Final_Presentation_One_Pager.pdf).
-Hosted Supabase activation is pending project creation and credential setup;
-the application does not enable sign-in until those settings are configured.
-The dated releases below preserve historical context.
+## 1. What AERIS does
 
-# Current AERIS learning lifecycle release
+A facilities technician sees warm supply air. Should someone inspect the unit, and which component is the most plausible starting point? AERIS reads 15 consecutive minutes of ten sensor and control channels, suggests normal operation or a damper, cooling-valve or heating-valve fault, and records whether review is required. It never controls equipment.
 
-Current image: `aeris-local:20261117c2`. V0 means source-trained, V1 means confident
-pseudo-label adaptation, and V2 means technician-label adaptation. One input uses
-the active stage automatically. Demonstration V2 was actually trained and promoted;
-genuine use retains its separate V0 registry. Historical architecture labels below
-are separate experiments and do not describe the current V0/V1/V2 workflow.
+**Start with the [paper](documentation/AERIS_Final_Report.pdf), [five sample files](samples/) or [local setup](#local).** This is a supervised research demonstration. A confidence score describes one prediction. It cannot clear a unit for service.
 
-Read the [corrected explanation and demo guide](docs/ADAPTIVE_WORKFLOW_20261117.md)
-and [executed lifecycle evidence](experiments/adaptive_lifecycle_20261117/).
-ART 1.20.1 HopSkipJump attacks the complete predictor; SHAP 0.51.0 ExactExplainer
-explains it. Docker runs the app, background learner, Prometheus and Grafana.
-Grafana has a 7-panel operations overview, a separate 4-panel feedback view and a
-4-panel adaptation view. All metric labels distinguish test and genuine cohorts.
+| Deployed learning stage | Source validation macro F1 | Retrospective target macro F1 |
+|---|---:|---:|
+| V0, source-trained baseline | 0.7067 | 0.2131 |
+| V1, eight eligible pseudo-labels | 0.7078 | 0.2170 |
+| V2, twenty additional simulated reviews | 0.7075 | 0.2573 |
 
-Target macro F1: V0 21.31%, V1 21.70%, V2 25.73%. These are retrospective results,
-with simulated technician labels for the demonstration. The workflow is functional;
-target diagnostic quality remains limited and is not production-validated.
+The same random forest, temporal convolutional network and CatBoost family underlies all stages. Earlier experiments used version numbers for architectures. The current numbers describe learning history. The 1,136 target windows were previously exposed. Published answers simulated inspection. V2 missed the 0.70 goal and correctly identified zero of 284 heating faults. [Run records](experiments/adaptive_lifecycle_20261117/final_learning_state.json) explain why a source retention check alone cannot validate field transfer.
 
-The dated release notes below are preserved historical records.
+## 2. Repository map
 
-## November 17 operator and boosted-model release
-
-Current local image: `aeris-local:20261117b`; default: `boosted_v2_s42`. Seven operator panels plus a separate four-panel feedback dashboard. [Measured results and rollback](docs/RESULTS_OPERATOR_20261117.md). Source gains are modest; transfer and independent field validation remain limited.
-
-# AERIS — AHU fault diagnosis
-
-## November 17 improvement release
-
-The active work is on `aeris-improvements-20261117`. Read the [new results](docs/RESULTS_20261117.md), [demonstration and recovery runbook](docs/RUNBOOK_20261117.md), and [executed evidence](experiments/improvement_20261117/).
-
-The restored main interface at http://127.0.0.1:8510 combines the earlier visual design with real Python hybrid inference, persistent feedback, exact grouped Shapley explanations, model evidence, assurance and monitoring views. The legacy Streamlit workspace is at http://127.0.0.1:8511. Grafana has 26 provisioned panels; the UI links to a populated Prometheus readiness graph, scrape targets and alerts.
-
-Nine additional fresh 50-epoch physical-feature hybrids, seven classical diagnostics and nine calibration fits were evaluated without target-score tuning. Candidates must pass every-seed F1, class-recall and missed-fault gates. The latest report separates software and operational improvements from diagnostic quality; no production accuracy or successful target-transfer claim is made. Real-browser form, visual, monitoring and latency evidence is in the new release directory. Historical reports below remain dated records.
-## November 16 local implementation and deployment
-
-The new work is on `aeris-end-to-end-20261116`. Start with the
-[Windows runbook](docs/DEPLOYMENT_RUNBOOK.md), [current evidence](experiments/end_to_end_20261116/),
-[executed results and limitations](docs/RESULTS_20261116.md),
-[trustworthiness/risk update](docs/TRUSTWORTHINESS.md), and
-[verified course reference](docs/COURSE_REFERENCE.md). Historical milestone claims
-below are preserved and are not claims about the current live deployment.
-
-Run `docker compose up -d --build` from this checkout. The CPU demo is at
-http://127.0.0.1:8510, Prometheus at http://127.0.0.1:9091 and Grafana at
-http://127.0.0.1:3001/d/aeris-operations. Local fitted bundles and prepared inputs
-must exist under `data/`; they are intentionally outside Git and the image.
-Normal startup never trains. Use `python deployment/serve.py` for the host
-service plus UI; `streamlit run app.py` alone now requires the inference service.
-
-Predictions and optional technician feedback are linked in SQLite. Requests are
-explicit and idempotent; widget reruns do not count as new inference. Test and
-genuine cohorts are separate. No opinion, unverified correction or simulated
-reference label automatically enters training. Genuine reviewed candidate
-training is explicit in scripts/14_feedback_candidate.py and never promotes itself.
-
-New trials are fresh source-trained RF+TCN hybrids, with V0/V1/V2 architecture
-identities preserved, matched frozen partitions, and saved configs/curves.
-Model selection uses source development data only. Later-source and target
-scores are descriptive; target labels were historically exposed. Independent
-case coverage remains insufficient for new-setting claims. The deployed system
-is an offline research demonstration and does not control equipment.
-
-All 19 trials completed. The three tuned families failed the multi-seed safety
-guards, so their anchors are retained. The selected V2 anchor has source
-development macro F1 0.689975 and retrospective target macro F1 0.224315;
-this is not successful target transfer. Source development review coverage,
-missed-fault counts and the weak independent-case support are reported together.
-Browser visual verification remains pending after the computer-use safeguard
-stopped automation; live API and Streamlit server-side tests are recorded separately.
-
-AERIS studies a hybrid Random Forest and temporal neural network for AHU diagnosis,
-confidence handling and human review. V0, V1 and V2 denote evolving architectures;
-cross-setting adaptation, technician-verified feedback, comparison and the operator
-interface belong to the same project.
-
-## Current implementation checkpoint — November2,2026
-
-The M4 implementation is in [milestone4/](milestone4/README.md): three fresh50-epoch
-hybrids, gated cross-setting adaptation, simulated verified-reference feedback,
-comparison/error analysis and a working Streamlit plus browser interface. Actual
-completion gates are recorded in [pipeline status](milestone4/evidence/pipeline_status.json),
-[real results](milestone4/evidence/results.csv), [20-case error review](milestone4/evidence/error_review_20.csv)
-and [validation](milestone4/evidence/validation_report.json). The Word submission
-has not been filled as part of this implementation task.
-
-Current runs are Linux Python3.11.17 CPU runs, separate from the October Windows
-GPU exploration below. The root requirements now pin the portable CPU+Streamlit
-environment; `requirements-cuda.txt` preserves the CUDA alternative. For the
-runnable Streamlit interface, install the current requirements and run
-`python -m streamlit run app.py` with the packaged trained bundles and input packs.
-
-These experiments describe selected recordings with only three shared-weather
-conditions. Original m3-v1 and its five-independent-case floor are preserved.
-All target scores are retrospective/exploratory because labels were exposed in
-previous work. Skipped/rejected adaptation is reported as such. Published-reference
-feedback is explicitly simulated, and no confidence score authorizes AHU actuation.
-
-The current session cannot push to the original GitHub repository (read-only
-integration/no CLI credentials). The release preserves exact source and Git history;
-publication of the new original-repository branch remains an access limitation.
-
-## First Model Exploration — October 26, 2026
-
-**Start with the [complete assignment report](experiments/model_exploration/REPORT.md).**
-It covers all six homework steps and includes actual configurations, specific
-mistakes, practical timing measurements, interpretation and limitations.
-
-- [Measured experiment table](experiments/model_exploration/experiment_results.csv)
-- [V0 evidence](experiments/model_exploration/v0/)
-- [V1 attention evidence](experiments/model_exploration/v1_attention/)
-- [Preparation/split audit](experiments/model_exploration/data_audit/)
-- [Organized experiment scripts](scripts/)
-- [Text-box submission draft](experiments/model_exploration/SUBMISSION_DRAFT.md)
-
-| Run | Source-validation windows | Macro F1 | Accuracy | CPU inference p95 |
-|---|---:|---:|---:|---:|
-| V0: RF + final-step TCN | 6,930 | 0.688665 | 76.10% | 22.28 ms |
-| V1: fresh RF + attention TCN | 6,930 | 0.688413 | 74.66% | 16.63 ms |
-
-V1 completed 50 neural epochs, retaining checkpoint 18; V0 completed 37, retaining
-29. V1 raises normal recall but lowers accuracy and does not improve overall macro
-F1. Training budgets and selected fusion weights differ, so this is an initial
-system comparison, not an isolated test of attention. CPU timing uses the same
-100 development windows and excludes loading, preprocessing and UI rendering.
-The full UI latency target and real-target transfer quality remain unverified.
-
-## Implementation and reproduction
-
-The October historical runs used Python3.11.9 and PyTorch2.9.1+cu128 on the
-Windows RTX4070 laptop. Those pins are retained in [requirements-cuda.txt](requirements-cuda.txt). The [training guide](docs/training_v1.md) provides explicit
-PowerShell commands and operating-scope details.
-
-```powershell
-& "C:\Users\mhars\miniconda3\envs\aeris-data\python.exe" -m pip install -r requirements.txt
-```
-
-| Stage | Entry point |
+| Location | Purpose |
 |---|---|
-| Extracted-file inventory | scripts/01_inventory.py |
-| Documented channel/label preparation | scripts/02_prepare_data.py |
-| Day-blocked splits and 15-minute windows | scripts/03_make_splits_windows.py |
-| Initial hybrid V0 | scripts/04_train_v0.py |
-| Fresh attention hybrid V1 | scripts/05_train_v1.py |
-| Cross-setting adaptation of selected architecture | scripts/06_cross_adapt.py |
-| Saved source-development comparison | scripts/07_compare_development.py |
-| Errors and CPU timing evidence | scripts/08_submission_evidence.py |
+| [src/main.py](src/main.py) and [src/aeris](src/aeris/) | Offline CLI and shared model, feature, authorization, database, review, learning and service code |
+| [samples](samples/) and [artifacts](artifacts/) | Five small CSVs and the checksum-verified fitted models and derived replay partitions required by the service |
+| [frontend](frontend/) | Authenticated browser workspace and CSV validation |
+| [deployment](deployment/), [Dockerfile](Dockerfile), [compose.yaml](compose.yaml) | Server, worker, local launcher and container definitions |
+| [supabase/migrations](supabase/migrations/) | Membership, private ledger tables, grants and row policies |
+| [monitoring](monitoring/) | Metric definitions, actions and links to the deployed configuration |
+| [documentation](documentation/), [docs](docs/) | Completed semester document, paper, current instructions and dated engineering notes |
+| [videos](videos/) | Demonstration and recording instructions |
+| [scripts](scripts/), [tests](tests/) | Preparation, training, evaluation, restoration and regression checks |
+| [experiments](experiments/), [milestone3](milestone3/), [milestone4](milestone4/) | Historical experiments, manifests, scores, errors and earlier implementation evidence |
+| [playground.ipynb](playground.ipynb), [dist](dist/), [app.py](app.py) | Early exploration, archived browser assets and legacy Streamlit entry. Use the authenticated workspace for the final demo. |
 
-Both initial runs use 27,720 source-training windows, 6,930 source-validation and
-6,930 separate source-calibration windows. Final source/target test packs remain
-unused during this exploration. The implemented source split holds out new weather
-days in the same scenarios, not entirely unseen buildings/fault injections.
-Training outputs are local under data/aeris_models/. Existing bundles are protected
-against accidental replacement. The legacy 05_adapt_v1.py command is retired; its
-skipped update is not a trained architecture V1 or proof of successful transfer.
+<a id="local"></a>
+## 3. Run from a clean clone
 
-## Dataset attribution and local storage
+Use Windows PowerShell, Git, 64-bit Python 3.11 and internet access for dependency downloads. Use a short writable path. Run the next block once from the parent directory where you want the clone. The bundled models use Python serialization. Only load artifacts from a revision you trust.
 
-- Simulated source: Ghalamsiah et al., *Labeled Datasets for Air Handling Units
-  Operating in Faulted and Fault-free States*, Figshare article 29297999,
-  [DOI 10.6084/m9.figshare.29297999](https://doi.org/10.6084/m9.figshare.29297999).
-- Real target: Lin and Mitchell (2019), *Data Sets for Evaluation of Building Fault
-  Detection and Diagnostics Algorithms*, OEDI,
-  [DOI 10.25984/1824861](https://doi.org/10.25984/1824861).
+~~~powershell
+git clone https://github.com/mharsha100/aeris-ahu-fault-diagnosis.git
+cd aeris-ahu-fault-diagnosis
+py -3.11 scripts/install_runtime.py
+~~~
 
-Both dataset releases are documented as CC BY 4.0 in the original access audit;
-retain attribution when reusing them. See the executed [playground.ipynb](playground.ipynb),
-[Milestone 3 ingestion evidence](milestone3/evidence/) and
-[historical warm-up notes](docs/data_warmup_original.md). The current report's
-file hashes/manifests identify the selected inputs used for these experiments.
+The installer checks SHA-256, creates ignored data/ and refuses to replace different existing files. No private data directory, GPU, API subscription or external model link is required. Choose either path below, or run both in order.
 
-Downloaded datasets, prepared arrays, model weights and local backups stay under
-Git-ignored data/. Only code and small audit/model-experiment outputs are included
-here. No credentials, paid API or live BMS control is required. This is an offline
-research diagnostic aid, not autonomous maintenance control.
+### A. Native Python inference without Docker
+
+~~~powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe src/main.py samples/03_AERIS_Cooling_Valve_Fault.csv --setting CoolingSeason
+.\.venv\Scripts\python.exe scripts/check_release.py
+~~~
+
+Expect three cooling-valve suggestions with review required. The last command exercises four valid files and a deliberate rejection. No environment variables are needed. This isolated command runs the fitted predictors without saving feedback. On macOS/Linux use Python 3.11 and the corresponding venv executable where the pinned CPU wheels are available. Windows x64 and the Linux container are the intended targets.
+
+### B. Full local browser deployment
+
+Install Docker Desktop with Linux containers, Docker Compose v2 and Node.js 22 with npm/npx. Start Docker Desktop and wait until the engine is ready. Allow time and disk space for the first image downloads. Keep loopback ports 8510, 9091, 3001 and the Supabase development ports including 54321–54323 free of unrelated services. Run these commands from the clone after installing the runtime above.
+
+~~~powershell
+docker info --format '{{.ServerVersion}}'
+docker compose version
+node --version
+npx --version
+node tests/frontend_contract.cjs
+py -3.11 deployment/start_final_demo.py
+py -3.11 deployment/demo.py status
+py -3.11 deployment/demo.py proof
+~~~
+
+The launcher provisions local Supabase, applies the migration on initial database creation, generates private settings, builds the app, restores the test registry, and checks three roles, denial of occupant access, inference, feedback, scraping, dashboards and learner heartbeat. It creates a test case. Existing nonempty databases must already have the migration. Keep the original state directory on repeat launches.
+
+Open the generated **%LOCALAPPDATA%\AERIS-Final-Demo\Demo_Logins.txt privately**. Do not record or commit it. Sign in at [AERIS](http://127.0.0.1:8510/) as admin. In **Live input & prediction**, keep **Demonstration**, select **CoolingSeason**, choose **Upload or paste CSV**, load the cooling example and run the prediction. Leave independent verification unchecked. Compare the three saved outputs. In a separate browser profile sign in as technician and save an Unsure review without a confirmed class. In a third profile check the occupant's area summary. Ordinary tabs share cookies. Use the invalid file to verify rejection.
+
+For regression tests after native installation, use a clean shell without custom AERIS settings. These tests use temporary ledgers and require permission to connect to localhost.
+
+~~~powershell
+$env:PYTHONPATH = (Resolve-Path src).Path
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_role_workspace.py
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_live_comparison.py
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_learning_lifecycle.py
+~~~
+
+## 4. Video demonstration
+
+<!-- DEMO-START -->
+**Recording pending.** The [walkthrough](videos/README.md) covers startup, inference, database evidence, feedback, monitoring and invalid input.
+<!-- DEMO-END -->
+
+## 5. Deployment and maintenance
+
+[Dockerfile](Dockerfile) builds the shared Python image from the repository root. [Base Compose](compose.yaml) and the [demo overlay](deployment/compose.final-demo.yaml) run the API/browser, asynchronous learner, Prometheus and Grafana alongside local Supabase Auth and PostgreSQL. The Python entry for the authenticated server is [deployment/serve.py](deployment/serve.py). Use the launcher so authentication and the database are configured first. Running plain Compose alone omits those steps.
+
+The launcher uses the Supabase CLI on PATH or npx with supabase@3.4.0. It writes aeris.env, compose.env, a network override, generated credentials and a metrics token outside Git. It sets SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, AERIS_DATABASE_URL, AERIS_LOCAL_DEMO, AERIS_COOKIE_SECURE and AERIS_METRICS_TOKEN for local use. Compose supplies the read-only model path, writable adaptation path and Grafana password. No manual secret entry or hosted account is required. The optional [.env.example](.env.example) is a placeholder for separate configurations. Never expose the development stack to the internet.
+
+Each prediction keeps its original model identity. The learner batches eight eligible additions or corrections, replays source examples and checks recall and macro F1 against both the parent and V0. Failed candidates stay in history. Test and genuine registries are separate. Unverified notes cannot train the model. See the [learning procedure](docs/ADAPTIVE_WORKFLOW_20261117.md).
+
+~~~powershell
+py -3.11 deployment/demo.py stop
+py -3.11 deployment/demo.py start
+~~~
+
+These commands stop and start the four AERIS services while keeping volumes and Supabase. For a complete shutdown, stop AERIS first, then run the following from PowerShell. Restart with the full launcher to refresh addresses. Preserve local state, model files and database volumes. Avoid volume deletion.
+
+~~~powershell
+Push-Location "$env:LOCALAPPDATA\AERIS-Final-Demo"
+npx --yes supabase@3.4.0 stop
+Pop-Location
+~~~
+
+If startup fails, check Docker readiness, port conflicts, disk space and the original state directory. If a model fails integrity checks, use a clean clone and reinstall the trusted runtime. For a failed promotion, retain the current parent and investigate the saved job before retrying. The [deployment notes](documentation/README.md) distinguish historical SQLite instructions from the final stack.
+
+## 6. Monitoring and metrics
+
+Open [Prometheus targets](http://127.0.0.1:9091/targets) and [Grafana](http://127.0.0.1:3001/) after startup. Select the test cohort during replay. The [monitoring guide](monitoring/README.md) contains exact queries, threshold denominators, dashboards and responses. Investigate missing scrapes before interpreting empty panels. Check excessive review workload against staffing, inspect range shifts against units and weather, and stop relying on unsupported diagnoses if confirmed errors rise. A healthy service cannot establish model accuracy.
+
+## 7. Project documentation
+
+- [Completed AI System Project template, including the proposal and lifecycle record](documentation/AERIS_Lifecycle.docx)
+- [Final IEEE report](documentation/AERIS_Final_Report.pdf)
+- [Deployment changes and reproduction notes](documentation/README.md)
+- [Dataset provenance, model packaging and reuse](artifacts/README.md)
+- [Historical release notes](docs/RELEASE_HISTORY.md)
+
+## 8. Version control and contributions
+
+Harsha Muralidharan is the individual project developer. ChatGPT and Codex assisted with design discussion, code, tests, debugging, documentation and report preparation. Public dataset creators are credited in the artifact notes. The technician and occupant accounts are demonstration roles. Published reference labels stand in for inspections.
+
+History preserves ingestion (ab54b63), hybrid experiments (8bdcbec), milestone implementation (961876a), integration (73a71af), a merge with main (e537ff8) and the role workspace (b0c0270). Work included the aeris-operator-model-20261117 branch. Review used diffs, saved experiment records, regression tests and rehearsal checks. This was individual review without an independent pull-request reviewer. For changes, branch from main, inspect the staged diff, repeat relevant tests, check artifacts for secrets and preserve failed experiment evidence. Use descriptive commits and fast-forward or merge without rewriting the semester history.
+
+## 9. Layout choices and omissions
+
+- Root Dockerfile, Compose and pinned [requirements](requirements.txt) share one build context. Duplicates under deployment or src would drift. Shared utilities live in src/aeris. The monitored configuration stays under deployment where Compose mounts it.
+- Fitted models ship in a verified archive instead of src/models. It fits below GitHub's per-file limit. Large original datasets, unrelated checkpoints, secrets and local state remain excluded. Only necessary derived replay partitions and small public examples accompany the models.
+- Kubernetes, hosted deployment, automated production promotion and a live building controller are outside this single-host research deployment. Releases are manually reviewed. No production CI/CD service is claimed.
+- Historical scripts may require original downloads, older models or development hardware. The two supported entry paths above reproduce inference and the review workflow. Full historical retraining is a separate research task.
+
