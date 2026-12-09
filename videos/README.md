@@ -1,7 +1,7 @@
 # Five-minute AERIS demonstration
 
 <!-- DEMO-START -->
-Recording pending. The walkthrough below can be followed on the local deployment.
+[Watch the narrated AERIS demonstration](<system_demo.mp4>). It covers startup, inference, feedback, backend evidence, monitoring and input rejection.
 <!-- DEMO-END -->
 
 ## Before recording

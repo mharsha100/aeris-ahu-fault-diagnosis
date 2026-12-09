@@ -85,7 +85,9 @@ $env:PYTHONPATH = (Resolve-Path src).Path
 ## 4. Video demonstration
 
 <!-- DEMO-START -->
-**Recording pending.** The [walkthrough](videos/README.md) covers startup, inference, database evidence, feedback, monitoring and invalid input.
+[Watch the narrated AERIS demonstration](<videos/system_demo.mp4>). It covers startup, inference, feedback, backend evidence, monitoring and input rejection.
+
+[Follow the demonstration step by step](videos/README.md).
 <!-- DEMO-END -->
 
 ## 5. Deployment and maintenance
